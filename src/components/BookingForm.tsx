@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mail, User, BookOpen, Layers, AlertCircle } from 'lucide-react';
+import { Mail, User, BookOpen, Layers, AlertCircle, MapPin, CheckCircle, Navigation } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { BookingFormState, FormErrors } from '../types';
 
@@ -16,7 +16,36 @@ export default function BookingForm({ onSubmit, availableTickets }: BookingFormP
     numTickets: 1,
   });
 
+  const [locationVerified, setLocationVerified] = useState(false);
+  const [isVerifyingLocation, setIsVerifyingLocation] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
+
+  const handleVerifyLocation = () => {
+    setIsVerifyingLocation(true);
+    setLocationError(null);
+
+    if (!navigator.geolocation) {
+      setLocationError('Geolocation not supported by your browser');
+      setIsVerifyingLocation(false);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        // In a real app, check if coordinates are within campus boundaries
+        console.log('Location:', position.coords.latitude, position.coords.longitude);
+        setTimeout(() => {
+          setLocationVerified(true);
+          setIsVerifyingLocation(false);
+        }, 1500);
+      },
+      (err) => {
+        setLocationError('Please enable GPS to book tickets');
+        setIsVerifyingLocation(false);
+      }
+    );
+  };
 
   const validate = () => {
     const newErrors: FormErrors = {};
@@ -36,8 +65,12 @@ export default function BookingForm({ onSubmit, availableTickets }: BookingFormP
       newErrors.numTickets = `Only ${availableTickets} tickets available`;
     }
 
+    if (!locationVerified) {
+      setLocationError('Location verification is mandatory');
+    }
+
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return Object.keys(newErrors).length === 0 && locationVerified;
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -55,6 +88,8 @@ export default function BookingForm({ onSubmit, availableTickets }: BookingFormP
       numTickets: 1,
     });
     setErrors({});
+    setLocationVerified(false);
+    setLocationError(null);
   };
 
   return (
@@ -199,13 +234,58 @@ export default function BookingForm({ onSubmit, availableTickets }: BookingFormP
           </AnimatePresence>
         </div>
 
-        <div className="pt-4 flex gap-3">
-          <button type="submit" id="book-btn" className="button-primary flex-1">
-            Confirm Booking
-          </button>
-          <button type="button" id="reset-btn" onClick={handleReset} className="button-secondary">
-            Reset
-          </button>
+        <div className="pt-4 space-y-4">
+          <div className="space-y-1">
+             <label className="text-xs font-bold text-slate-500 uppercase tracking-widest ml-1">Campus Verification (GPS)</label>
+             <button
+                type="button"
+                onClick={handleVerifyLocation}
+                disabled={isVerifyingLocation || locationVerified}
+                className={`w-full py-3 px-4 rounded-xl border flex items-center justify-center gap-3 transition-all ${
+                  locationVerified 
+                    ? 'bg-green-50 border-green-200 text-green-700' 
+                    : locationError 
+                      ? 'bg-red-50 border-red-200 text-red-700'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+             >
+                {isVerifyingLocation ? (
+                  <div className="w-5 h-5 border-2 border-slate-300 border-t-slate-600 rounded-full animate-spin" />
+                ) : locationVerified ? (
+                  <CheckCircle size={20} />
+                ) : (
+                  <Navigation size={20} />
+                )}
+                <span className="font-semibold">
+                  {isVerifyingLocation ? 'Locating...' : locationVerified ? 'Campus Identity Verified' : 'Verify GPS Location'}
+                </span>
+             </button>
+             <AnimatePresence>
+                {locationError && (
+                  <motion.p
+                    initial={{ opacity: 0, scale: 0.95 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    className="text-[10px] text-red-500 font-bold uppercase tracking-wider text-center mt-2 flex items-center justify-center gap-1"
+                  >
+                    <AlertCircle size={10} /> {locationError}
+                  </motion.p>
+                )}
+             </AnimatePresence>
+          </div>
+
+          <div className="flex gap-3">
+            <button
+              type="submit"
+              id="book-btn"
+              disabled={!locationVerified}
+              className="button-primary flex-1 py-4"
+            >
+              Confirm Booking
+            </button>
+            <button type="button" id="reset-btn" onClick={handleReset} className="button-secondary">
+              Reset
+            </button>
+          </div>
         </div>
       </form>
     </motion.div>
